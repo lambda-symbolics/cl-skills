@@ -137,7 +137,7 @@
       (declare (ignore identity))
       (let* ((source-character-count
                *skill-definition-source-character-count*)
-             (digest (skill-source-digest source))
+             (digest (and cache-root (skill-source-digest source)))
              (cache-pathname
                (and cache-root
                     (skill-standard-cache-pathname cache-root digest))))
