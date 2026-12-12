@@ -11,8 +11,8 @@
 (-> skill--agent-native-source (string string string) string)
 (defun skill--agent-native-source (name description instructions)
   "Return one generated native skill form preserving INSTRUCTIONS exactly."
-  (let ((*print-pretty* nil)
-        (*print-circle* nil)
+  (let ((*print-pretty*   nil)
+        (*print-circle*   nil)
         (*print-readably* t))
     (format nil
             "(:autolith-skill~% :version 1~% :name ~S~% :description ~S~% :instructions ~S)~%"
@@ -56,18 +56,22 @@
     (unwind-protect
          (progn
            (with-open-file (stream temporary
-                                   :direction ':output
-                                   :if-exists ':error
+                                   :direction         ':output
+                                   :if-exists         ':error
                                    :if-does-not-exist ':create
-                                   :external-format ':utf-8)
+                                   :external-format   ':utf-8)
              (write-string content stream)
              (finish-output stream))
            (setf (ls-compat.posix:file-mode temporary) #o600)
            (uiop:rename-file-overwriting-target temporary pathname)
            (setf (ls-compat.posix:file-mode pathname) #o600)
            pathname)
+      ;; A temporary file left behind does no harm, so a failed removal
+      ;; must not replace the outcome of the write.
       (when (probe-file temporary)
-        (ignore-errors (delete-file temporary))))))
+        (handler-case (delete-file temporary)
+          (file-error ()
+            nil))))))
 
 (-> skill--agent-cache-write (pathname string string) pathname)
 (defun skill--agent-cache-write (pathname content source-digest)
@@ -79,10 +83,11 @@
   pathname)
 
 (-> skill--agent-cache-read
-    (pathname pathname string (integer 1))
+    (pathname pathname
+     &key (:source-digest string) (:instruction-character-limit (integer 1)))
     (values (option string) (option string) (option string) boolean))
 (defun skill--agent-cache-read
-    (pathname cache-root source-digest instruction-character-limit)
+    (pathname cache-root &key source-digest instruction-character-limit)
   "Return integrity-checked cached native values and true, or four NIL values."
   (handler-case
       (multiple-value-bind
@@ -111,7 +116,7 @@
               (skill--parse-native-source
                cache-source
                :instruction-character-limit instruction-character-limit
-               :allow-empty-instructions-p t)
+               :allow-empty-instructions-p  t)
             (values name description instructions t))))
     (skill--definition-error ()
       (values nil nil nil nil))))
@@ -147,8 +152,8 @@
                 (skill--agent-cache-read
                  cache-pathname
                  cache-root
-                 digest
-                 instruction-character-limit)
+                 :source-digest               digest
+                 :instruction-character-limit instruction-character-limit)
                 (values nil nil nil nil))
           (if cached-p
               (values (skill--validate-agent-name name pathname)
@@ -180,11 +185,3 @@
                         instructions
                         canonical-pathname
                         source-character-count))))))))
-
-(-> skill--parse-source-definition
-    (pathname
-     &key (:instruction-character-limit (integer 1))
-          (:file-character-limit (integer 1))
-          (:roots list)
-          (:cache-root (option pathname)))
-    (values string string string pathname (integer 0)))

@@ -12,10 +12,10 @@
     (&key kind pathname root-index message)
   "Return one structured diagnostic for PATHNAME in ROOT-INDEX."
   (make-instance 'skill-diagnostic
-                 :kind kind
-                 :pathname pathname
+                 :kind       kind
+                 :pathname   pathname
                  :root-index root-index
-                 :message message))
+                 :message    message))
 
 (-> skill--pathname< (pathname pathname) boolean)
 (defun skill--pathname< (left right)
@@ -59,6 +59,23 @@
    *default-pathname-defaults*
    :as-directory directory-p))
 
+(-> skill-directory-source-pathname (pathname) (values (option pathname) pathname))
+(defun skill-directory-source-pathname (directory)
+  "Return the highest-ranked source entry in this exact DIRECTORY, and the Markdown pathname.
+A final link or other unusable entry counts as present; the caller decides
+whether it may be read or edited. A missing source returns NIL first."
+  (let* ((directory (uiop:ensure-directory-pathname directory))
+         (markdown  (skill--directory-entry-pathname directory "SKILL.md"))
+         (native    (skill--directory-entry-pathname directory "SKILL.sexp")))
+    (values (find-if (lambda (path)
+                       (handler-case
+                           (ls-compat.posix:file-information path :follow-links-p nil)
+                         (ls-compat.posix:file-operation-failed (condition)
+                           (unless (eq (ls-compat.posix:file-operation-failed-reason condition) ':missing)
+                             (error condition)))))
+                     (sort (list markdown native) #'skill--definition-pathname<))
+            markdown)))
+
 (-> skill--canonical-roots (list) list)
 (defun skill--canonical-roots (roots)
   "Return the canonical existing directory pathnames among ROOTS."
@@ -91,8 +108,8 @@ value is the number of entries retained toward the aggregate scan budget. The
 fifth value contains unresolved symbolic links.
 Enumeration stops after the first excess entry and never retains an unbounded
 directory listing."
-  (let ((files nil)
-        (subdirectories nil)
+  (let ((files            nil)
+        (subdirectories   nil)
         (unresolved-links nil))
     (multiple-value-bind (entries exceeded-p)
         (ls-compat.posix:directory-entries directory :limit entry-limit)
@@ -100,8 +117,8 @@ directory listing."
           (values nil nil t entry-limit nil)
           (progn
             (dolist (entry entries)
-              (let ((name (car entry))
-                    (kind (cdr entry)))
+              (let ((name (first entry))
+                    (kind (rest entry)))
                 (let ((pathname (skill--directory-entry-pathname directory name)))
                   (case kind
                     (:directory
@@ -146,22 +163,22 @@ directory listing."
        (max-entries *skill-scan-entry-limit*)
        confinement-roots)
   "Return sorted skill definition paths and diagnostics found beneath ROOT."
-  (let ((root (uiop:ensure-directory-pathname root))
-        (canonical-root nil)
+  (let ((root                        (uiop:ensure-directory-pathname root))
+        (canonical-root              nil)
         (canonical-confinement-roots nil)
-        (paths nil)
-        (diagnostics nil)
-        (visited (make-hash-table :test #'equal))
-        (directory-count 0)
-        (entry-count 0)
-        (stopped-p nil))
+        (paths                       nil)
+        (diagnostics                 nil)
+        (visited                     (make-hash-table :test #'equal))
+        (directory-count             0)
+        (entry-count                 0)
+        (stopped-p                   nil))
     (labels
         ((record-diagnostic (kind pathname message)
            (push (skill--diagnostic
-                  :kind kind
-                  :pathname pathname
+                  :kind       kind
+                  :pathname   pathname
                   :root-index root-index
-                  :message message)
+                  :message    message)
                  diagnostics))
 
          (stop-scan (kind pathname message)
@@ -201,14 +218,14 @@ directory listing."
                          nil))))
                (unless canonical
                  (return))
-                (unless (skill--pathname-confined-p
-                         canonical
-                         canonical-confinement-roots)
-                  (record-diagnostic
-                   :outside-root
-                   directory
-                   "Skill discovery did not follow a directory outside its configured canonical roots.")
-                  (return))
+               (unless (skill--pathname-confined-p
+                        canonical
+                        canonical-confinement-roots)
+                 (record-diagnostic
+                  :outside-root
+                  directory
+                  "Skill discovery did not follow a directory outside its configured canonical roots.")
+                 (return))
                (let ((identity (namestring canonical)))
                  (when (gethash identity visited)
                    (return))
@@ -286,5 +303,3 @@ directory listing."
             (nreverse diagnostics)
             directory-count
             entry-count)))
-
-

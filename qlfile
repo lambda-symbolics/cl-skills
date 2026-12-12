@@ -1,5 +1,6 @@
 ql ironclad 2026-01-01
 ql nyaml 2026-01-01
 ql serapeum 2026-01-01
-git sexp-config https://github.com/luciusmagn/sexp-config.git :ref 408fa906e2d16aa515b39c943d3affcab3811ffc
-git ls-compat https://github.com/lambda-symbolics/ls-compat.git :ref 2f4f0d33456d0de8cc9625fe41eb255fcef53386
+git sexp-config https://github.com/lambda-symbolics/sexp-config.git :ref e32f763ede30334b77426bdefc3351e5fd95a795
+git ls-compat https://github.com/lambda-symbolics/ls-compat.git :ref dd088a1c46a0ecff0adf47055be2cf94a399623c
+git cl-llm-provider-api https://github.com/lambda-symbolics/cl-llm-provider-api.git :ref 20bd2c9e96f1102ae6c0cc4d93e6ede031a1eedd

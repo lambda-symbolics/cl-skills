@@ -1,4 +1,5 @@
 (defpackage #:cl-skills
+  (:documentation "Discover, parse, cache, and render portable Agent Skills.")
   (:use #:cl)
   (:import-from #:ironclad
                 #:digest-sequence)
@@ -11,10 +12,12 @@
                 #:source-grammar
                 #:validate-tree)
   (:import-from #:serapeum
-                #:->)
+                #:->
+                #:partial)
   (:export
    #:*skill-agent-cache-character-limit*
    #:*skill-catalog-character-budget*
+   #:*skill-catalog-description-character-limit*
    #:*skill-description-character-limit*
    #:*skill-discovery-character-limit*
    #:*skill-file-character-limit*
@@ -36,14 +39,18 @@
    #:skill-catalog-render-error-character-budget
    #:skill-catalog-render-error-minimum-required
    #:skill-catalog-skills
+   #:skill-catalog-select-diagnostics
    #:skill-diagnostic
+   #:skill-diagnostic-counts
    #:skill-diagnostic-kind
    #:skill-diagnostic-message
    #:skill-diagnostic-pathname
    #:skill-diagnostic-root-index
+   #:skill-directory-source-pathname
    #:skill-metadata
    #:skill-metadata-cache-root
    #:skill-metadata-canonical-pathname
+   #:skill-metadata-discover
    #:skill-metadata-description
    #:skill-metadata-name
    #:skill-metadata-pathname
@@ -66,18 +73,3 @@
    #:skill-validation-error-kind
    #:skill-validation-error-pathname
    #:skill-standard-cache-pathname))
-
-(in-package #:cl-skills)
-
-(deftype option (inner-type)
-  "A value that is either NIL or an instance of INNER-TYPE."
-  `(or null ,inner-type))
-
-(deftype non-empty-string ()
-  "A string containing at least one character."
-  '(and string (satisfies string-not-empty-p)))
-
-(defun string-not-empty-p (value)
-  "Return true when VALUE is a non-empty string."
-  (and (stringp value)
-       (plusp (length value))))
