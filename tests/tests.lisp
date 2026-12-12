@@ -498,6 +498,33 @@
                                   "Changed body")
                          "changed source reads through its new cache")))))))
 
+(defun test-catalog-budget-boundaries ()
+  "Exercise complete catalogs shorter than the omission notice."
+  (let* ((a (make-instance 'skill-metadata :name "a000" :description "Description"
+                           :pathname #P"/a000/SKILL.md"))
+         (b (make-instance 'skill-metadata :name "a001" :description "Description"
+                           :pathname #P"/a001/SKILL.md"))
+         (one (make-instance 'skill-catalog :skills (list a) :diagnostics nil))
+         (two (make-instance 'skill-catalog :skills (list a b) :diagnostics nil)))
+    (flet ((bounded (catalog budget)
+             (skill-catalog-render catalog :character-budget budget :prefix "" :guidance "")))
+      (dolist (catalog (list one two))
+        (let* ((count (length (skill-catalog-skills catalog)))
+               (bare (* 30 count))
+               (full (bounded catalog 100)))
+          (dolist (budget (list bare (length full)))
+            (multiple-value-bind (text included omitted) (bounded catalog budget)
+              (test-assert (and (= included count) (zerop omitted) (= budget (length text)))
+                           "exact bare and full budgets select every entry")))
+          (test-assert (handler-case (progn (bounded catalog (1- bare)) nil)
+                         (skill-catalog-render-error (condition)
+                           (= bare (skill-catalog-render-error-minimum-required condition))))
+                       "minimum accounts for the cheaper complete catalog")))
+      (let ((text (bounded two 66)))
+        (test-assert (and (= (length text) 66)
+                          (< (search "a000: D..." text) (search "a001 (" text)))
+                     "first description consumes only the spare six characters")))))
+
 (defun test-catalog-rendering ()
   "Test provider-neutral bounded catalog rendering."
   (with-test-root (root)
@@ -686,6 +713,7 @@
   (test-standard-validation)
   (test-conversion-cache)
   (test-catalog-rendering)
+  (test-catalog-budget-boundaries)
   (test-read-failures)
   (format t "~D cl-skills tests passed.~%" *test-count*)
   nil)

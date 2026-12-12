@@ -46,6 +46,25 @@
       (terpri stream))
     (write-string guidance stream)))
 
+(-> skill--catalog-notice-cost ((integer 0)) (integer 0))
+(defun skill--catalog-notice-cost (omitted)
+  "Count the omission notice and its newline when OMITTED is positive."
+  (if (zerop omitted)
+      0
+      (1+ (length (skill--catalog-omission-line omitted)))))
+
+(-> skill--catalog-description (string (integer 0)) (option string))
+(defun skill--catalog-description (description available)
+  "Fit DESCRIPTION in AVAILABLE characters including its colon and space."
+  (cond
+    ((<= (+ 2 (length description)) available)
+     description)
+    ((>= available 6)
+     (let ((prefix (string-right-trim '(#\Space #\Tab #\Newline #\Return #\Page)
+                                      (subseq description 0 (- available 5)))))
+       (when (plusp (length prefix))
+         (concatenate 'string prefix "..."))))))
+
 (-> skill-catalog-render
     (skill-catalog &key (:character-budget (integer 1))
                         (:prefix string)
@@ -63,85 +82,48 @@ Return the rendered text, included metadata count, and omitted metadata count.
 PREFIX and GUIDANCE delimit the host-specific catalog protocol. The function
 never retains a skill instruction string."
   (let* ((skills (skill-catalog-skills catalog))
-         (minimum
-           (skill--catalog-compose
-            nil
-            (if skills (length skills) 0)
-            :prefix prefix
-            :guidance guidance)))
-    (when (> (length minimum) character-budget)
+         (count (length skills))
+         (fixed (+ (length prefix) (length guidance)))
+         (lines (mapcar #'skill--catalog-line skills))
+         (bare (loop for line in lines sum (1+ (length line))))
+         (empty (unless skills
+                  (skill--catalog-compose nil 0 :prefix prefix :guidance guidance)))
+         (minimum (if empty
+                      (length empty)
+                      (+ fixed (min bare (skill--catalog-notice-cost count))))))
+    (when (> minimum character-budget)
       (error 'skill-catalog-render-error
              :message
              (format nil
                      "Skill catalog budget ~D is below the required ~D characters."
-                     character-budget
-                     (length minimum))
+                     character-budget minimum)
              :character-budget character-budget
-             :minimum-required (length minimum)))
-    (if (null skills)
-        (values minimum 0 0)
-        (let ((selected nil)
-              (lines nil))
-          (dolist (metadata skills)
-            (let* ((candidate-lines
-                     (append lines
-                             (list (skill--catalog-line metadata))))
-                   (omitted
-                     (- (length skills) (length candidate-lines)))
-                   (rendered
-                     (skill--catalog-compose
-                      candidate-lines omitted
-                      :prefix prefix
-                      :guidance guidance)))
-              (when (<= (length rendered) character-budget)
-                (setf selected
-                      (append selected (list metadata))
-                      lines candidate-lines))))
-          (let ((omitted (- (length skills) (length selected))))
-            (loop for metadata in selected
-                  for position from 0
-                  for description = (skill-metadata-description metadata)
-                  for current =
-                    (skill--catalog-compose
-                     lines omitted
-                     :prefix prefix
-                     :guidance guidance)
-                  for available = (- character-budget (length current))
-                  for full-line =
-                    (skill--catalog-line
-                     metadata
-                     :description description)
-                  for base-line = (nth position lines)
-                  for full-cost = (- (length full-line)
-                                     (length base-line))
-                  do
-                     (cond
-                       ((<= full-cost available)
-                        (setf (nth position lines) full-line))
-                       ((>= available 6)
-                        (let* ((prefix-length
-                                 (min (length description)
-                                      (- available 5)))
-                               (prefix
-                                 (string-right-trim
-                                  '(#\Space
-                                    #\Tab
-                                    #\Newline
-                                    #\Return
-                                    #\Page)
-                                  (subseq description
-                                          0
-                                          prefix-length))))
-                          (when (plusp (length prefix))
-                            (setf
-                             (nth position lines)
-                             (skill--catalog-line
-                              metadata
-                              :description
-                              (concatenate 'string prefix "..."))))))))
-            (values (skill--catalog-compose
-                     lines omitted
-                     :prefix prefix
-                     :guidance guidance)
-                    (length selected)
-                    omitted))))))
+             :minimum-required minimum))
+    (when empty
+      (return-from skill-catalog-render (values empty 0 0)))
+    ;; A complete catalog can be shorter than a partial one plus its notice.
+    (let ((complete (<= (+ fixed bare) character-budget))
+          (remaining (- character-budget fixed))
+          (omitted count)
+          (selected nil))
+      (loop for metadata in skills
+            for line in lines
+            for cost = (1+ (length line))
+            when (or complete
+                     (<= (+ cost (skill--catalog-notice-cost (1- omitted))) remaining))
+              do (push (cons metadata line) selected)
+                 (decf remaining cost)
+                 (decf omitted))
+      (decf remaining (skill--catalog-notice-cost omitted))
+      (setf lines
+            (loop for (metadata . line) in (nreverse selected)
+                  for description = (skill--catalog-description
+                                     (skill-metadata-description metadata) remaining)
+                  collect (if description
+                              (progn
+                                (decf remaining (+ 2 (length description)))
+                                (skill--catalog-line metadata :description description))
+                              line)))
+      (values (skill--catalog-compose lines omitted :prefix prefix :guidance guidance)
+              (- count omitted)
+              omitted))))
